@@ -18,6 +18,8 @@ bool Io::initialize()
     cpu_usage_.initialize(driver::TimerId::TIM_6);
     debug_uart_.initialize(driver::UsartId::USART_3, driver::DmaChannelId::DMA_4, 921600, 2048);
 
+    eeprom_.configure({(32u * 1024u) / 64u, 64u, 2u, 0x50});  // CAT24C256
+
     return true;
 }
 
@@ -29,10 +31,9 @@ void Io::run(std::uint32_t current_time)
         while (auto * transaction = i2c_bus_.get())
         {
             if (transaction->address() == eeprom_address)
-                eeprom_.handleResponse(transaction);
+                eeprom_.handleResponse(transaction, current_time);
             i2c_bus_.release(transaction);
         }
-        eeprom_.createRequest(&i2c_bus_);
+        eeprom_.createRequest(&i2c_bus_, current_time);
     }
-    (void)current_time;
 }
