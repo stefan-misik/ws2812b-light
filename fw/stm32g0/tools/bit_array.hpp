@@ -61,6 +61,37 @@ public:
 
     static_assert(BITS_PER_WORD == (sizeof(Storage) * 8), "Check FRACTIONAL_BITS value");
 
+    BitArray():
+        storage_{}
+    { }
+
+    BitArray(const BitArray & other)
+    {
+        for (std::size_t i = 0; i != WORD_SIZE; ++i)
+            storage_[i] = other.storage_[i];
+    }
+
+    BitArray & operator=(const BitArray & other)
+    {
+        for (std::size_t i = 0; i != WORD_SIZE; ++i)
+            storage_[i] = other.storage_[i];
+        return *this;
+    }
+
+    BitArray & operator &=(const BitArray & other)
+    {
+        for (std::size_t i = 0; i != WORD_SIZE; ++i)
+            storage_[i] &= other.storage_[i];
+        return *this;
+    }
+
+    BitArray & operator |=(const BitArray & other)
+    {
+        for (std::size_t i = 0; i != WORD_SIZE; ++i)
+            storage_[i] |= other.storage_[i];
+        return *this;
+    }
+
     std::size_t size() const
     {
         return SIZE;
@@ -91,14 +122,49 @@ public:
             reset(bit_no);
     }
 
-    void get(std::size_t bit_no) const
+    bool get(std::size_t bit_no) const
     {
         return 0 != ((storage_[bit_no >> FRACTIONAL_BITS] >> (bit_no & FRACTIONAL_BITS_MASK)) & 0x1ul);
+    }
+
+    bool isAnySet() const
+    {
+        for (const auto & w : storage_)
+        {
+            if (static_cast<Storage>(0) != w)
+                return true;
+        }
+        return false;
+    }
+
+    bool isAnyReset() const
+    {
+        for (const auto & w : storage_)
+        {
+            if ((~static_cast<Storage>(0)) != w)
+                return true;
+        }
+        return false;
     }
 
     BitArrayReader read() const
     {
         return BitArrayReader(storage_);
+    }
+
+    friend bool operator==(const BitArray & lhs, const BitArray & rhs)
+    {
+        for (std::size_t i = 0; i != WORD_SIZE; ++i)
+        {
+            if (lhs.storage_[i] != rhs.storage_[i])
+                return false;
+        }
+        return true;
+    }
+
+    friend bool operator!=(const BitArray & lhs, const BitArray & rhs)
+    {
+        return !(lhs == rhs);
     }
 
 private:
