@@ -2,7 +2,7 @@
 
 #include <cstdlib>
 
-#include "tools/serdes.hpp"
+#include "app/animation/tools/animation_serdes.hpp"
 #include "app/tools/animation_parameter.hpp"
 #include "app/tools/color.hpp"
 
@@ -11,6 +11,7 @@ namespace
 {
 
 using KeyFrame = TwinkleAnimation::KeyFrame;
+constexpr std::uint8_t CONFIG_VERSION = 1u;
 
 
 bool getColor(LedState * color, std::span<const KeyFrame> key_frames, std::uint32_t pos)
@@ -73,6 +74,11 @@ bool TwinkleAnimation::render(AbstractLedStrip * strip, Flags<RenderFlag> flags)
         else
             blink.next();
 
+        if (blink.led() >= strip->led_count)
+        {
+            blink.done();
+            continue;
+        }
         if (!getColor(strip->begin() + blink.led(), key_frames, blink.position() + 1u))
             blink.done();
     }
@@ -131,21 +137,15 @@ std::optional<int> TwinkleAnimation::getParameter(std::uint32_t param_id)
 
 std::size_t TwinkleAnimation::store(void * buffer, std::size_t capacity, std::size_t * config_size) const
 {
-    Serializer ser(buffer, capacity);
-    ser.serialize(&config_);
-    if (config_size)
-    {
-        *config_size = ser.processed(buffer);
-        ser.serialize(&state_);
-    }
-    return ser.processed(buffer);
+    return storeAnimation(buffer, capacity, config_size, CONFIG_VERSION, config_, state_);
 }
 
 std::size_t TwinkleAnimation::restore(const void * buffer, std::size_t max_size, DataType type)
 {
-    Deserializer de_ser(buffer, max_size);
-    de_ser.deserialize(&config_);
-    if (type == DataType::BOTH)
-        de_ser.deserialize(&state_);
-    return de_ser.processed(buffer);
+    return restoreAnimation(buffer, max_size, type, CONFIG_VERSION, &config_, &state_,
+        [](const Configuration & config)
+        {
+            return config.key_frame_count > 0 && config.key_frame_count <= MAX_KEY_FRAME_COUNT &&
+                config.frequency <= 7;
+        });
 }
