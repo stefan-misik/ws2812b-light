@@ -108,7 +108,7 @@ public:
      *        state data. When this parameter is `nullptr`, only configuration data is stored in the buffer and its size
      *        is returned.
      *
-     * @return Number of bytes written in the buffer
+     * @return Number of bytes written in the buffer, or 0 on failure
      */
     virtual std::size_t store(void * buffer, std::size_t capacity, std::size_t * config_size) const = 0;
 
@@ -119,7 +119,7 @@ public:
      * @param max_size Maximum number of bytes to read from the buffer
      * @param type Type of the state to restore
      *
-     * @return Number of bytes read from the buffer
+     * @return Number of bytes read from the buffer, or 0 on failure; failure leaves the animation unchanged
      */
     virtual std::size_t restore(const void * buffer, std::size_t max_size, DataType type) = 0;
 

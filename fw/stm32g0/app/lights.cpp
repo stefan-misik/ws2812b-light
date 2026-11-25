@@ -1,9 +1,12 @@
 #include "app/lights.hpp"
 
+#include <cstring>
+
 #include "app/tools/animation_parameter.hpp"
 #include "app/input/keypad.hpp"
 #include "app/input/ir_remote.hpp"
 #include "app/animation/rainbow.hpp"
+#include "app/settings/animation_record.hpp"
 
 
 namespace
@@ -31,7 +34,8 @@ inline Flags<Animation::RenderFlag> makeRenderFlags(Music::Result music_result)
 
 
 Lights::Lights():
-    records_(io_.eeprom())
+    records_(io_.eeprom()),
+    settings_store_(records_)
 {
 }
 
@@ -46,6 +50,7 @@ bool Lights::initialize()
     input_.createSource<IrRemoteSource>(1, &io_.irReceiver());
 
     records_.reinitialize();
+    settings_store_.initialize();
 
     return true;
 }
@@ -85,6 +90,16 @@ void Lights::runBackgroundTasks(std::uint32_t current_time)
 {
     io_.run(current_time);
     records_.run(current_time);
+
+    {
+        settings_store_.run(current_time);
+        const auto op = settings_store_.pendingOperation();
+        if (decltype(op)::NONE != op)
+        {
+            const auto length = handleSettingsOperation(op, settings_store_.pendingOperationRecord());
+            settings_store_.finishPendingOperation(length);
+        }
+    }
 }
 
 void Lights::handleEvents()
@@ -136,17 +151,29 @@ bool Lights::handleInputEvent(const Input::EventParam & e)
     {
     case Input::KeyId::KEY_RIGHT:
         if (!animation_->setParamater(Animation::PRIMARY, 1, Animation::ChangeType::RELATIVE))
+        {
             switchAnimation(1);
+            settings_store_.markMainSettingsDirty();
+        }
+        else
+            settings_store_.markAnimationSettingsDirty(animation_.slotId());
         return true;
     case Input::KeyId::KEY_LEFT:
         if (!animation_->setParamater(Animation::PRIMARY, -1, Animation::ChangeType::RELATIVE))
+        {
             switchAnimation(-1);
+            settings_store_.markMainSettingsDirty();
+        }
+        else
+            settings_store_.markAnimationSettingsDirty(animation_.slotId());
         return true;
     case Input::KeyId::KEY_UP:
         animation_->setParamater(Animation::SECONDARY, 1, Animation::ChangeType::RELATIVE);
+        settings_store_.markAnimationSettingsDirty(animation_.slotId());
         return true;
     case Input::KeyId::KEY_DOWN:
         animation_->setParamater(Animation::SECONDARY, -1, Animation::ChangeType::RELATIVE);
+        settings_store_.markAnimationSettingsDirty(animation_.slotId());
         return true;
     case Input::KeyId::KEY_O:
         music_.change(1);
@@ -156,6 +183,7 @@ bool Lights::handleInputEvent(const Input::EventParam & e)
         return true;
     case Input::KeyId::KEY_0:
         modifier_.next();
+        settings_store_.markMainSettingsDirty();
         return true;
     default:
         return false;
@@ -179,6 +207,117 @@ void Lights::handleStatusLeds()
         }
         status_leds.update();
     }
+}
+
+std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, SettingsStore::RecordId record_id)
+{
+    static constexpr std::uint8_t MAIN_SETTINGS_RECORD_VERSION = 1u;
+
+    struct MainSettings
+    {
+        std::uint8_t version = MAIN_SETTINGS_RECORD_VERSION;
+
+        std::uint8_t animation_id = 0;
+        std::uint8_t modifier_id = 0;
+        std::uint8_t reserved_0_[2] = {0};
+
+        std::uint8_t color_order = 0;
+        std::uint8_t reserved_1_[1] = {0};
+        std::uint16_t intensity = driver::LedController::DEFAULT_INTENSITY;
+
+        std::uint8_t reserved_2_[16] = {0};
+    };
+
+    switch (op)
+    {
+    case SettingsStore::PendingOperation::NONE:
+        break;
+
+    case SettingsStore::PendingOperation::DESERIALIZE:
+        {
+            const auto data = records_.getRecordData();
+            if (SettingsStore::MAIN_SETTINGS_RECORD_ID == record_id)
+            {
+                if (data.size() != sizeof(MainSettings))
+                    return 0ul;
+
+                MainSettings settings;
+                std::memcpy(&settings, data.data(), sizeof(settings));
+
+                if (MAIN_SETTINGS_RECORD_VERSION != settings.version)
+                    return 0ul;
+
+                animation_.change(settings.animation_id);
+                if (!modifier_.setId(settings.modifier_id))
+                    modifier_.setId(0u);
+
+                return sizeof(MainSettings);
+            }
+            else if (record_id >= SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID &&
+                record_id < SettingsStore::END_ANIMATION_SETTINGS_RECORD_ID)
+            {
+                const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
+                    record_id - SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID);
+                auto & slot = animation_.slot(slot_id);
+
+                const bool restored = settings::read(data, &slot);
+                if (restored && slot_id == animation_.slotId())
+                    animation_.restoreCurrentSlot();
+                return restored;  // TODO
+            }
+        }
+        break;
+
+    case SettingsStore::PendingOperation::SET_DEFAULT:
+        if (SettingsStore::MAIN_SETTINGS_RECORD_ID == record_id)
+        {
+            const MainSettings defaults;
+            animation_.change(defaults.animation_id);
+            if (!modifier_.setId(defaults.modifier_id))
+                modifier_.setId(0u);
+            return sizeof(defaults);
+        }
+        else if (record_id >= SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID &&
+            record_id < SettingsStore::END_ANIMATION_SETTINGS_RECORD_ID)
+        {
+            const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
+                record_id - SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID);
+            if (slot_id == animation_.slotId())
+                animation_.initializeCurrentSlot();
+            else
+                return animation_.loadDefaultInto(slot_id);
+            return true;  // TODO
+        }
+        break;
+
+    case SettingsStore::PendingOperation::SERIALIZE:
+            {
+            auto buffer = records_.writeRecordBuffer();
+
+            if (SettingsStore::MAIN_SETTINGS_RECORD_ID == record_id)
+            {
+                MainSettings settings;
+                if (buffer.size() < sizeof(settings))
+                    return 0ul;
+                settings.animation_id = static_cast<std::uint8_t>(animation_.slotId());
+                settings.modifier_id = modifier_.getId();
+                std::memcpy(buffer.data(), &settings, sizeof(settings));
+                return sizeof(settings);
+            }
+            else if (record_id >= SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID &&
+                record_id < SettingsStore::END_ANIMATION_SETTINGS_RECORD_ID)
+            {
+                const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
+                    record_id - SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID);
+                if (slot_id == animation_.slotId())
+                    animation_.storeCurrentSlot();
+
+                return settings::write(buffer, &(animation_.slot(slot_id)));
+            }
+        }
+        break;
+    }
+    return 0ul;
 }
 
 void Lights::switchAnimation(int dir)

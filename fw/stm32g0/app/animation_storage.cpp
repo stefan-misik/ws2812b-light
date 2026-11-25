@@ -20,14 +20,15 @@ using AnimationId = AnimationStorage::Register::AnimationId;
 using AnimationSlotId = AnimationStorage::AnimationSlotId;
 using AnimationSlotName = AnimationStorage::AnimationSlotName;
 
+// These IDs are persisted in animation settings records; do not renumber them.
 enum AnimationName: AnimationId
 {
-    ANIM_COLOR,
-    ANIM_RAINBOW,
-    ANIM_RETRO,
-    ANIM_TWINKLE,
-    ANIM_SHIFTING_COLOR,
-    ANIM_LIGHTS,
+    ANIM_COLOR = 0,
+    ANIM_RAINBOW = 1,
+    ANIM_RETRO = 2,
+    ANIM_TWINKLE = 3,
+    ANIM_SHIFTING_COLOR = 4,
+    ANIM_LIGHTS = 5,
 };
 
 static_assert(
@@ -202,6 +203,22 @@ AnimationId makeDefaultSlot(AnimationStorage::Storage * storage, AnimationSlotId
 
 }  // namespace
 
+bool AnimationStorage::isAnimationIdSupported(Register::AnimationId id)
+{
+    switch (id)
+    {
+    case ANIM_COLOR:
+    case ANIM_RAINBOW:
+    case ANIM_RETRO:
+    case ANIM_TWINKLE:
+    case ANIM_SHIFTING_COLOR:
+    case ANIM_LIGHTS:
+        return true;
+    default:
+        return false;
+    }
+}
+
 AnimationStorage::AnimationStorage():
     slot_id_(0),
     storage_{TypeTag<ColorAnimation>{}}  // Whatever
@@ -211,7 +228,9 @@ AnimationStorage::AnimationStorage():
     // Load the animation
     auto & reg = slots_[slot_id_];
     makeAnimation(&storage_, reg.animationId());
-    reg.restore(storage_.get());
+    const bool restored = reg.restore(storage_.get());
+    if (!restored)
+        initializeCurrentSlot();
 }
 
 void AnimationStorage::initialize()
@@ -245,8 +264,10 @@ bool AnimationStorage::change(AnimationSlotId new_slot_id)
 
     auto & reg = slots_[new_slot_id];
     makeAnimation(&storage_, reg.animationId());
-    reg.restore(storage_.get());
+    const bool restored = reg.restore(storage_.get());
     slot_id_ = new_slot_id;
+    if (!restored)
+        initializeCurrentSlot();
     return true;
 }
 
@@ -254,7 +275,9 @@ void AnimationStorage::restoreCurrentSlot()
 {
     const auto & reg = slots_[slot_id_];
     makeAnimation(&storage_, reg.animationId());
-    reg.restore(storage_.get());
+    const bool restored = reg.restore(storage_.get());
+    if (!restored)
+        initializeCurrentSlot();
 }
 
 bool AnimationStorage::loadDefaultInto(AnimationSlotId slot_id)

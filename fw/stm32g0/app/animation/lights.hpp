@@ -140,7 +140,7 @@ private:
         std::uint8_t theme_length;
         std::array<LedState, COLOR_THEME_MAX_LENGTH> theme;
         std::uint8_t speed = 3;
-        bool synchronized = false;
+        std::uint8_t synchronized = 0;
     };
 
     struct State
