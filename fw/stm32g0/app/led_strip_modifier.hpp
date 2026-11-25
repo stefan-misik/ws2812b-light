@@ -19,6 +19,19 @@ public:
             type_ = static_cast<Type>(static_cast<int>(type_) + 1);
     }
 
+    std::uint8_t getId() const
+    {
+        return static_cast<std::uint8_t>(type_);
+    }
+
+    bool setId(std::uint8_t id)
+    {
+        if (id > 2u)
+            return false;
+        type_ = static_cast<Type>(id);
+        return true;
+    }
+
     void modify(AbstractLedStrip * leds) const
     {
         if (Type::NONE != type_)

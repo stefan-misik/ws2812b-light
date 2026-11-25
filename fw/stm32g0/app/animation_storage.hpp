@@ -104,6 +104,9 @@ public:
 
     AnimationStorage();
 
+    /** @brief Check whether an animation ID can be instantiated */
+    static bool isAnimationIdSupported(Register::AnimationId id);
+
     Animation * get() { return storage_.get(); }
     const Animation * get() const { return storage_.get(); }
     Animation * operator ->() { return get(); }

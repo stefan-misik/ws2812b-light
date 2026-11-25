@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <utility>
 
-#include "tools/serdes.hpp"
+#include "app/animation/tools/animation_serdes.hpp"
 #include "tools/bit_array.hpp"
 #include "app/tools/animation_parameter.hpp"
 #include "app/tools/color.hpp"
@@ -12,6 +12,7 @@ namespace
 {
 
 using LedFlags = LightsAnimation::LedFlags;
+constexpr std::uint8_t CONFIG_VERSION = 1u;
 
 const std::uint16_t FULL_STATE = 0xFFFFul;
 
@@ -194,21 +195,15 @@ std::optional<int> LightsAnimation::getParameter(std::uint32_t param_id)
 
 std::size_t LightsAnimation::store(void * buffer, std::size_t capacity, std::size_t * config_size) const
 {
-    Serializer ser(buffer, capacity);
-    ser.serialize(&config_);
-    if (config_size)
-    {
-        *config_size = ser.processed(buffer);
-        ser.serialize(&state_);
-    }
-    return ser.processed(buffer);
+    return storeAnimation(buffer, capacity, config_size, CONFIG_VERSION, config_, state_);
 }
 
 std::size_t LightsAnimation::restore(const void * buffer, std::size_t max_size, DataType type)
 {
-    Deserializer de_ser(buffer, max_size);
-    de_ser.deserialize(&config_);
-    if (type == DataType::BOTH)
-        de_ser.deserialize(&state_);
-    return de_ser.processed(buffer);
+    return restoreAnimation(buffer, max_size, type, CONFIG_VERSION, &config_, &state_,
+        [](const Configuration & config)
+        {
+            return config.theme_length > 0 && config.theme_length <= config.theme.size() &&
+                config.synchronized <= 1;
+        });
 }
