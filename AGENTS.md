@@ -23,6 +23,7 @@ Run commands from the indicated directory; there is no root build. Use the exist
 - Build affected targets; changes to shared code may affect both firmware targets and the host tools. Report validation that could not run because of missing toolchains or hardware.
 - Do not flash devices, program fuses, or start hardware debug sessions unless explicitly requested.
 - After removing source files, run the affected project's Clean task before its next Build task to remove stale dependency files (`*.d`).
+- Always explicitly change to the target project directory before running commands; never assume the terminal’s current directory.
 
 ## Change conventions
 - Use C++20 for STM32, tests, and the extension; ATtiny85 uses C++14. Keep shared code compatible with its consumers, and use types defined in `fw/shared/defs.hpp`.
