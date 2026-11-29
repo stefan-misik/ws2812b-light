@@ -139,17 +139,29 @@ bool Lights::handleInputEvent(const Input::EventParam & e)
     {
     case Input::KeyId::KEY_RIGHT:
         if (!animation_->setParamater(Animation::PRIMARY, 1, Animation::ChangeType::RELATIVE))
+        {
             switchAnimation(1);
+            settings_store_.markMainSettingsDirty();
+        }
+        else
+            settings_store_.markAnimationSettingsDirty(animation_.slotId());
         return true;
     case Input::KeyId::KEY_LEFT:
         if (!animation_->setParamater(Animation::PRIMARY, -1, Animation::ChangeType::RELATIVE))
+        {
             switchAnimation(-1);
+            settings_store_.markMainSettingsDirty();
+        }
+        else
+            settings_store_.markAnimationSettingsDirty(animation_.slotId());
         return true;
     case Input::KeyId::KEY_UP:
         animation_->setParamater(Animation::SECONDARY, 1, Animation::ChangeType::RELATIVE);
+        settings_store_.markAnimationSettingsDirty(animation_.slotId());
         return true;
     case Input::KeyId::KEY_DOWN:
         animation_->setParamater(Animation::SECONDARY, -1, Animation::ChangeType::RELATIVE);
+        settings_store_.markAnimationSettingsDirty(animation_.slotId());
         return true;
     case Input::KeyId::KEY_O:
         music_.change(1);
