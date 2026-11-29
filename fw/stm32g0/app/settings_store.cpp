@@ -3,6 +3,10 @@
 #include <cstring>
 
 #include "tools/next_state.hpp"
+#include "app/main.hpp"
+
+
+#define MODULE "Store: "
 
 
 namespace
@@ -56,6 +60,8 @@ void SettingsStore::run(std::uint32_t current_time)
     {
         if (State::FAILED != state_)
         {
+            logger().log<Logger::Level::ERROR, MODULE "Records error %u in state %u">(
+                static_cast<std::uint32_t>(records_.error()), static_cast<std::uint32_t>(state_));
             state_ = State::FAILED;
             timer_.start(current_time);
             return;
@@ -72,6 +78,8 @@ void SettingsStore::run(std::uint32_t current_time)
     {
         if (timer_.hasElapsed(current_time, STORAGE_TIMEOUT_MS))
         {
+            logger().log<Logger::Level::ERROR, MODULE "Records timeout in state %u">(
+                static_cast<std::uint32_t>(state_));
             state_ = State::FAILED;
             timer_.start(current_time);
         }
@@ -91,6 +99,7 @@ void SettingsStore::run(std::uint32_t current_time)
         case State::UNINITIALIZED:
             finishInitialization(&records_);
             current_record_id_ = INVALID_RECORD_ID;
+            logger().log<Logger::Level::TRACE, MODULE "Loading settings">();
             next_state.yieldTo(State::READING);
             break;
 
@@ -98,9 +107,25 @@ void SettingsStore::run(std::uint32_t current_time)
             if (INVALID_RECORD_ID != current_record_id_)
             {
                 if (current_record_id_ == records_.getCurrentRecordId())
-                    readCurrentRecord();
+                {
+                    const bool restored = readCurrentRecord();
+                    if (restored)
+                        logger().log<Logger::Level::TRACE, MODULE "Loaded R# %u">(current_record_id_);
+                    else
+                    {
+                        setDefaultForCurrentRecord();
+                        logger().log<Logger::Level::WARNING, MODULE "Failed to load R# %u">(current_record_id_);
+                    }
+                }
                 else
-                    setDefaultForCurrentRecord();
+                {
+                    const bool loaded = setDefaultForCurrentRecord();
+                    if (loaded)
+                        logger().log<Logger::Level::TRACE, MODULE "Loaded defaults for R# %u">(current_record_id_);
+                    else
+                        logger().log<Logger::Level::WARNING, MODULE "Failed to load defaults for R# %u">(
+                            current_record_id_);
+                }
             }
             current_record_id_ = nextRecordId(current_record_id_);
             if (INVALID_RECORD_ID == current_record_id_)
@@ -109,6 +134,7 @@ void SettingsStore::run(std::uint32_t current_time)
                 dirty_flags_.fill(false);
                 acknowledged_dirty_flags_.fill(false);
                 new_change_ = false;
+                logger().log<Logger::Level::TRACE, MODULE "Settings loaded">();
                 next_state.yieldTo(State::IDLE);
             }
             else
@@ -120,8 +146,12 @@ void SettingsStore::run(std::uint32_t current_time)
                 }
                 else
                 {
-                    if (!records_.beginRead(current_record_id_))
+                    const bool started = records_.beginRead(current_record_id_);
+                    if (!started)
+                    {
+                        logger().log<Logger::Level::ERROR, MODULE "Failed to begin read R# %u">(current_record_id_);
                         next_state.yieldTo(State::FAILED);
+                    }
                     else
                         next_state.yieldTo(State::READING);
                 }
@@ -149,6 +179,7 @@ void SettingsStore::run(std::uint32_t current_time)
                 acknowledged_dirty_flags_.set(MAIN_SETTINGS_RECORD_ID);
                 dirty_flags_.fill(false);
                 current_record_id_ = INVALID_RECORD_ID;
+                logger().log<Logger::Level::TRACE, MODULE "Saving settings">();
                 next_state.yieldTo(State::WRITING);
             }
             break;
@@ -167,21 +198,38 @@ void SettingsStore::run(std::uint32_t current_time)
             if (INVALID_RECORD_ID == current_record_id_)
             {
                 acknowledged_dirty_flags_.fill(false);
+                logger().log<Logger::Level::TRACE, MODULE "Settings saved">();
                 next_state.continueTo(State::IDLE);
             }
             else
             {
                 const std::size_t length = writeCurrentRecord();
-                if (length > 0u && records_.beginWrite(current_record_id_, length))
-                    next_state.yieldTo(State::WRITING);
-                else
+                if (0u == length)
+                {
+                    logger().log<Logger::Level::ERROR, MODULE "Failed to prepare R# %u">(current_record_id_);
                     next_state.yieldTo(State::FAILED);
+                }
+                else
+                {
+                    const bool started = records_.beginWrite(current_record_id_, length);
+                    if (started)
+                    {
+                        logger().log<Logger::Level::TRACE, MODULE "Saving R# %u">(current_record_id_);
+                        next_state.yieldTo(State::WRITING);
+                    }
+                    else
+                    {
+                        logger().log<Logger::Level::ERROR, MODULE "Failed to begin write R# %u">(current_record_id_);
+                        next_state.yieldTo(State::FAILED);
+                    }
+                }
             }
             break;
 
         case State::FAILED:
             if (timer_.hasElapsed(current_time, RETRY_INTERVAL_MS))
             {
+                logger().log<Logger::Level::TRACE, MODULE "Retrying initialization">();
                 records_.reinitialize();
                 next_state.yieldTo(State::UNINITIALIZED);
             }
