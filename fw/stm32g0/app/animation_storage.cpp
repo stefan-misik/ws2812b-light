@@ -20,14 +20,15 @@ using AnimationId = AnimationStorage::Register::AnimationId;
 using AnimationSlotId = AnimationStorage::AnimationSlotId;
 using AnimationSlotName = AnimationStorage::AnimationSlotName;
 
+// These IDs are persisted in animation settings records; do not renumber them.
 enum AnimationName: AnimationId
 {
-    ANIM_COLOR,
-    ANIM_RAINBOW,
-    ANIM_RETRO,
-    ANIM_TWINKLE,
-    ANIM_SHIFTING_COLOR,
-    ANIM_LIGHTS,
+    ANIM_COLOR = 0,
+    ANIM_RAINBOW = 1,
+    ANIM_RETRO = 2,
+    ANIM_TWINKLE = 3,
+    ANIM_SHIFTING_COLOR = 4,
+    ANIM_LIGHTS = 5,
 };
 
 static_assert(
@@ -201,6 +202,22 @@ AnimationId makeDefaultSlot(AnimationStorage::Storage * storage, AnimationSlotId
 }
 
 }  // namespace
+
+bool AnimationStorage::isAnimationIdSupported(Register::AnimationId id)
+{
+    switch (id)
+    {
+    case ANIM_COLOR:
+    case ANIM_RAINBOW:
+    case ANIM_RETRO:
+    case ANIM_TWINKLE:
+    case ANIM_SHIFTING_COLOR:
+    case ANIM_LIGHTS:
+        return true;
+    default:
+        return false;
+    }
+}
 
 AnimationStorage::AnimationStorage():
     slot_id_(0),
