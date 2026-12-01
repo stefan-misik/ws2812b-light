@@ -228,7 +228,9 @@ AnimationStorage::AnimationStorage():
     // Load the animation
     auto & reg = slots_[slot_id_];
     makeAnimation(&storage_, reg.animationId());
-    reg.restore(storage_.get());
+    const bool restored = reg.restore(storage_.get());
+    if (!restored)
+        initializeCurrentSlot();
 }
 
 void AnimationStorage::initialize()
@@ -262,8 +264,10 @@ bool AnimationStorage::change(AnimationSlotId new_slot_id)
 
     auto & reg = slots_[new_slot_id];
     makeAnimation(&storage_, reg.animationId());
-    reg.restore(storage_.get());
+    const bool restored = reg.restore(storage_.get());
     slot_id_ = new_slot_id;
+    if (!restored)
+        initializeCurrentSlot();
     return true;
 }
 
@@ -271,7 +275,9 @@ void AnimationStorage::restoreCurrentSlot()
 {
     const auto & reg = slots_[slot_id_];
     makeAnimation(&storage_, reg.animationId());
-    reg.restore(storage_.get());
+    const bool restored = reg.restore(storage_.get());
+    if (!restored)
+        initializeCurrentSlot();
 }
 
 bool AnimationStorage::loadDefaultInto(AnimationSlotId slot_id)

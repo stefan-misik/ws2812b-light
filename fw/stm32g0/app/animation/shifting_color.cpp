@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-#include "tools/serdes.hpp"
+#include "app/animation/tools/animation_serdes.hpp"
 #include "app/tools/animation_parameter.hpp"
 #include "app/tools/color.hpp"
 
@@ -12,6 +12,7 @@ namespace
 {
 
 using Segment = ShiftingColorAnimation::Segment;
+constexpr std::uint8_t CONFIG_VERSION = 1u;
 
 
 class SequenceWalker
@@ -192,21 +193,21 @@ std::optional<int> ShiftingColorAnimation::getParameter(std::uint32_t param_id)
 
 std::size_t ShiftingColorAnimation::store(void * buffer, std::size_t capacity, std::size_t * config_size) const
 {
-    Serializer ser(buffer, capacity);
-    ser.serialize(&config_);
-    if (config_size)
-    {
-        *config_size = ser.processed(buffer);
-        ser.serialize(&state_);
-    }
-    return ser.processed(buffer);
+    return storeAnimation(buffer, capacity, config_size, CONFIG_VERSION, config_, state_);
 }
 
 std::size_t ShiftingColorAnimation::restore(const void * buffer, std::size_t max_size, DataType type)
 {
-    Deserializer de_ser(buffer, max_size);
-    de_ser.deserialize(&config_);
-    if (type == DataType::BOTH)
-        de_ser.deserialize(&state_);
-    return de_ser.processed(buffer);
+    return restoreAnimation(buffer, max_size, type, CONFIG_VERSION, &config_, &state_,
+        [](const Configuration & config)
+        {
+            if (config.theme_length == 0 || config.theme_length > config.theme.size())
+                return false;
+            for (std::size_t i = 0; i < config.theme_length; ++i)
+            {
+                if (config.theme[i].length.length != 0)
+                    return true;
+            }
+            return false;
+        });
 }
