@@ -4,6 +4,7 @@
 
 #include "tools/next_state.hpp"
 #include "app/main.hpp"
+#include "app/settings/animation_record.hpp"
 
 
 #define MODULE "Store: "
@@ -281,7 +282,7 @@ bool SettingsStore::readCurrentRecord()
             current_record_id_ - FIRST_ANIMATION_SETTINGS_RECORD_ID);
         auto & slot = animation_storage_.slot(slot_id);
 
-        const bool restored = slot.setConfigData(data.data(), data.size());
+        const bool restored = settings::read(data, &slot);
         if (restored && slot_id == animation_storage_.slotId())
             animation_storage_.restoreCurrentSlot();
         return restored;
@@ -332,11 +333,7 @@ std::size_t SettingsStore::writeCurrentRecord()
         if (slot_id == animation_storage_.slotId())
             animation_storage_.storeCurrentSlot();
 
-        const auto [data, size] = animation_storage_.slot(slot_id).configData();
-        if (0u == size || size > buffer.size())
-            return 0;
-        std::memcpy(buffer.data(), data, size);
-        return size;
+        return settings::write(buffer, &(animation_storage_.slot(slot_id)));
     }
 
     return 0;
