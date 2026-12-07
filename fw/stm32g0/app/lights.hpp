@@ -92,6 +92,7 @@ private:
     Music::Result handleMusic();
     bool handleInputEvent(const Input::EventParam & e);
     void handleStatusLeds();
+    std::size_t handleSettingsOperation(SettingsStore::PendingOperation op, SettingsStore::RecordId record_id);
 
     void switchAnimation(int dir);
 };

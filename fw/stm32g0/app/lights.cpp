@@ -1,9 +1,12 @@
 #include "app/lights.hpp"
 
+#include <cstring>
+
 #include "app/tools/animation_parameter.hpp"
 #include "app/input/keypad.hpp"
 #include "app/input/ir_remote.hpp"
 #include "app/animation/rainbow.hpp"
+#include "app/settings/animation_record.hpp"
 
 
 namespace
@@ -32,7 +35,7 @@ inline Flags<Animation::RenderFlag> makeRenderFlags(Music::Result music_result)
 
 Lights::Lights():
     records_(io_.eeprom()),
-    settings_store_(records_, animation_)
+    settings_store_(records_)
 {
 }
 
@@ -87,7 +90,16 @@ void Lights::runBackgroundTasks(std::uint32_t current_time)
 {
     io_.run(current_time);
     records_.run(current_time);
-    settings_store_.run(current_time);
+
+    {
+        settings_store_.run(current_time);
+        const auto op = settings_store_.pendingOperation();
+        if (decltype(op)::NONE != op)
+        {
+            const auto length = handleSettingsOperation(op, settings_store_.pendingOperationRecord());
+            settings_store_.finishPendingOperation(length);
+        }
+    }
 }
 
 void Lights::handleEvents()
@@ -194,6 +206,97 @@ void Lights::handleStatusLeds()
         }
         status_leds.update();
     }
+}
+
+std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, SettingsStore::RecordId record_id)
+{
+    struct MainSettings
+    {
+        std::uint8_t animation_id = 0;
+    };
+
+    switch (op)
+    {
+    case SettingsStore::PendingOperation::NONE:
+        break;
+
+    case SettingsStore::PendingOperation::DESERIALIZE:
+        {
+            const auto data = records_.getRecordData();
+            if (SettingsStore::MAIN_SETTINGS_RECORD_ID == record_id)
+            {
+                if (data.size() != sizeof(MainSettings))
+                    return 0ul;
+
+                MainSettings settings;
+                std::memcpy(&settings, data.data(), sizeof(settings));
+
+                animation_.change(settings.animation_id);
+
+                return sizeof(MainSettings);
+            }
+            else if (record_id >= SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID &&
+                record_id < SettingsStore::END_ANIMATION_SETTINGS_RECORD_ID)
+            {
+                const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
+                    record_id - SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID);
+                auto & slot = animation_.slot(slot_id);
+
+                const bool restored = settings::read(data, &slot);
+                if (restored && slot_id == animation_.slotId())
+                    animation_.restoreCurrentSlot();
+                return restored;  // TODO
+            }
+        }
+        break;
+
+    case SettingsStore::PendingOperation::SET_DEFAULT:
+        if (SettingsStore::MAIN_SETTINGS_RECORD_ID == record_id)
+        {
+            const MainSettings defaults;
+            animation_.change(defaults.animation_id);
+            return sizeof(defaults);
+        }
+        else if (record_id >= SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID &&
+            record_id < SettingsStore::END_ANIMATION_SETTINGS_RECORD_ID)
+        {
+            const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
+                record_id - SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID);
+            if (slot_id == animation_.slotId())
+                animation_.initializeCurrentSlot();
+            else
+                return animation_.loadDefaultInto(slot_id);
+            return true;  // TODO
+        }
+        break;
+
+    case SettingsStore::PendingOperation::SERIALIZE:
+            {
+            auto buffer = records_.writeRecordBuffer();
+
+            if (SettingsStore::MAIN_SETTINGS_RECORD_ID == record_id)
+            {
+                MainSettings settings;
+                if (buffer.size() < sizeof(settings))
+                    return 0ul;
+                settings.animation_id = static_cast<std::uint8_t>(animation_.slotId());
+                std::memcpy(buffer.data(), &settings, sizeof(settings));
+                return sizeof(settings);
+            }
+            else if (record_id >= SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID &&
+                record_id < SettingsStore::END_ANIMATION_SETTINGS_RECORD_ID)
+            {
+                const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
+                    record_id - SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID);
+                if (slot_id == animation_.slotId())
+                    animation_.storeCurrentSlot();
+
+                return settings::write(buffer, &(animation_.slot(slot_id)));
+            }
+        }
+        break;
+    }
+    return 0ul;
 }
 
 void Lights::switchAnimation(int dir)

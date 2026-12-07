@@ -4,7 +4,6 @@
 
 #include "tools/next_state.hpp"
 #include "app/main.hpp"
-#include "app/settings/animation_record.hpp"
 
 
 #define MODULE "Store: "
@@ -99,8 +98,8 @@ void SettingsStore::run(std::uint32_t current_time)
 
         case State::UNINITIALIZED:
             finishInitialization(&records_);
-            current_record_id_ = INVALID_RECORD_ID;
             logger().log<Logger::Level::TRACE, MODULE "Loading settings">();
+            current_record_id_ = INVALID_RECORD_ID;
             next_state.yieldTo(State::READING);
             break;
 
@@ -109,23 +108,13 @@ void SettingsStore::run(std::uint32_t current_time)
             {
                 if (current_record_id_ == records_.getCurrentRecordId())
                 {
-                    const bool restored = readCurrentRecord();
-                    if (restored)
-                        logger().log<Logger::Level::TRACE, MODULE "Loaded R# %u">(current_record_id_);
-                    else
-                    {
-                        setDefaultForCurrentRecord();
-                        logger().log<Logger::Level::WARNING, MODULE "Failed to load R# %u">(current_record_id_);
-                    }
+                    // Prompt user to deserialize the data
+                    next_state.yieldTo(State::READING_DESERIALIZE);
                 }
                 else
                 {
-                    const bool loaded = setDefaultForCurrentRecord();
-                    if (loaded)
-                        logger().log<Logger::Level::TRACE, MODULE "Loaded defaults for R# %u">(current_record_id_);
-                    else
-                        logger().log<Logger::Level::WARNING, MODULE "Failed to load defaults for R# %u">(
-                            current_record_id_);
+                    // Record somehow failed to load, this is defensive step, prompt user to read the defaults
+                    next_state.yieldTo(State::READING_SET_DEFAULT);
                 }
             }
             current_record_id_ = nextRecordId(current_record_id_);
@@ -142,8 +131,8 @@ void SettingsStore::run(std::uint32_t current_time)
             {
                 if (Records::INVALID_PAGE_ID == records_.getRecordPage(current_record_id_))
                 {
-                    // Skip reading the non-existing record, its default value will be loaded
-                    next_state.yieldTo(State::READING);
+                    // No page with given record ID exists, prompt user to read the defaults
+                    next_state.yieldTo(State::READING_SET_DEFAULT);
                 }
                 else
                 {
@@ -156,6 +145,31 @@ void SettingsStore::run(std::uint32_t current_time)
                     else
                         next_state.yieldTo(State::READING);
                 }
+            }
+            break;
+
+        case State::READING_DESERIALIZE:
+            if (INVALID_RECORD_LENGTH != record_length_)
+            {
+                if (0 != record_length_)
+                {
+                    logger().log<Logger::Level::TRACE, MODULE "Loaded R# %u">(current_record_id_);
+                    next_state.continueTo(State::READING);
+                }
+                else
+                {
+                    logger().log<Logger::Level::WARNING, MODULE "Failed to load R# %u">(current_record_id_);
+                    // Failed to read the record, prompt user to read the defaults
+                    next_state.yieldTo(State::READING_SET_DEFAULT);
+                }
+            }
+            break;
+
+        case State::READING_SET_DEFAULT:
+            if (INVALID_RECORD_LENGTH != record_length_)
+            {
+                logger().log<Logger::Level::TRACE, MODULE "Loaded defaults for R# %u">(current_record_id_);
+                next_state.continueTo(State::READING);
             }
             break;
 
@@ -179,8 +193,8 @@ void SettingsStore::run(std::uint32_t current_time)
                 // Always write the main settings record
                 acknowledged_dirty_flags_.set(MAIN_SETTINGS_RECORD_ID);
                 dirty_flags_.fill(false);
-                current_record_id_ = INVALID_RECORD_ID;
                 logger().log<Logger::Level::TRACE, MODULE "Saving settings">();
+                current_record_id_ = INVALID_RECORD_ID;
                 next_state.yieldTo(State::WRITING);
             }
             break;
@@ -204,15 +218,22 @@ void SettingsStore::run(std::uint32_t current_time)
             }
             else
             {
-                const std::size_t length = writeCurrentRecord();
-                if (0u == length)
+                // Prompt user to serialize the data
+                next_state.yieldTo(State::WRITING_SERIALIZE);
+            }
+            break;
+
+        case State::WRITING_SERIALIZE:
+            if (INVALID_RECORD_LENGTH != record_length_)
+            {
+                if (0 == record_length_)
                 {
                     logger().log<Logger::Level::ERROR, MODULE "Failed to prepare R# %u">(current_record_id_);
                     next_state.yieldTo(State::FAILED);
                 }
                 else
                 {
-                    const bool started = records_.beginWrite(current_record_id_, length);
+                    const bool started = records_.beginWrite(current_record_id_, record_length_);
                     if (started)
                     {
                         logger().log<Logger::Level::TRACE, MODULE "Saving R# %u">(current_record_id_);
@@ -252,89 +273,16 @@ void SettingsStore::run(std::uint32_t current_time)
             case State::FAILED:
                 timer_.start(current_time);
                 break;
+
+            case State::READING_DESERIALIZE:
+            case State::READING_SET_DEFAULT:
+            case State::WRITING_SERIALIZE:
+                record_length_ = INVALID_RECORD_LENGTH;
+                break;
             }
             state_ = next_state;
         }
         if (!next_state.doContinue())
             break;
     }
-}
-
-bool SettingsStore::readCurrentRecord()
-{
-    const auto data = records_.getRecordData();
-    if (MAIN_SETTINGS_RECORD_ID == current_record_id_)
-    {
-        if (data.size() != sizeof(MainSettings))
-            return false;
-
-        MainSettings settings;
-        std::memcpy(&settings, data.data(), sizeof(settings));
-
-        animation_storage_.change(settings.animation_id);
-
-        return true;
-    }
-    else if (current_record_id_ >= FIRST_ANIMATION_SETTINGS_RECORD_ID &&
-        current_record_id_ < END_ANIMATION_SETTINGS_RECORD_ID)
-    {
-        const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
-            current_record_id_ - FIRST_ANIMATION_SETTINGS_RECORD_ID);
-        auto & slot = animation_storage_.slot(slot_id);
-
-        const bool restored = settings::read(data, &slot);
-        if (restored && slot_id == animation_storage_.slotId())
-            animation_storage_.restoreCurrentSlot();
-        return restored;
-    }
-    return false;
-}
-
-bool SettingsStore::setDefaultForCurrentRecord()
-{
-    if (MAIN_SETTINGS_RECORD_ID == current_record_id_)
-    {
-        const MainSettings defaults;
-        animation_storage_.change(defaults.animation_id);
-        return true;
-    }
-    else if (current_record_id_ >= FIRST_ANIMATION_SETTINGS_RECORD_ID &&
-        current_record_id_ < END_ANIMATION_SETTINGS_RECORD_ID)
-    {
-        const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
-            current_record_id_ - FIRST_ANIMATION_SETTINGS_RECORD_ID);
-        if (slot_id == animation_storage_.slotId())
-            animation_storage_.initializeCurrentSlot();
-        else
-            return animation_storage_.loadDefaultInto(slot_id);
-        return true;
-    }
-    return false;
-}
-
-std::size_t SettingsStore::writeCurrentRecord()
-{
-    auto buffer = records_.writeRecordBuffer();
-
-    if (MAIN_SETTINGS_RECORD_ID == current_record_id_)
-    {
-        MainSettings settings;
-        if (buffer.size() < sizeof(settings))
-            return 0;
-        settings.animation_id = static_cast<std::uint8_t>(animation_storage_.slotId());
-        std::memcpy(buffer.data(), &settings, sizeof(settings));
-        return sizeof(settings);
-    }
-    else if (current_record_id_ >= FIRST_ANIMATION_SETTINGS_RECORD_ID &&
-        current_record_id_ < END_ANIMATION_SETTINGS_RECORD_ID)
-    {
-        const auto slot_id = static_cast<AnimationStorage::AnimationSlotId>(
-            current_record_id_ - FIRST_ANIMATION_SETTINGS_RECORD_ID);
-        if (slot_id == animation_storage_.slotId())
-            animation_storage_.storeCurrentSlot();
-
-        return settings::write(buffer, &(animation_storage_.slot(slot_id)));
-    }
-
-    return 0;
 }

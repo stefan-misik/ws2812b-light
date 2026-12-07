@@ -22,9 +22,20 @@ class SettingsStore
 public:
     using RecordId = Records::RecordId;
 
+    /** @brief The pending operation for the settings store */
+    enum class PendingOperation
+    {
+        NONE = 0,
+        DESERIALIZE,
+        SET_DEFAULT,
+        SERIALIZE,
+    };
+
     static constexpr std::uint32_t SETTINGS_UPDATE_DELAY_MS = 10000ul;
     static constexpr std::uint32_t RETRY_INTERVAL_MS = 10000ul;
     static constexpr std::uint32_t STORAGE_TIMEOUT_MS = 2000ul;
+
+    static constexpr std::size_t INVALID_RECORD_LENGTH = 0x80000000;
 
     static constexpr RecordId INVALID_RECORD_ID = Records::INVALID_RECORD_ID;
     static constexpr RecordId MAIN_SETTINGS_RECORD_ID = 0u;
@@ -36,9 +47,8 @@ public:
         "Too many settings records");
     static_assert(AnimationStorage::SLOT_COUNT <= 256u, "Animation slot ID does not fit in main settings");
 
-    explicit SettingsStore(Records & records, AnimationStorage & animation_storage):
-        records_(records),
-        animation_storage_(animation_storage)
+    explicit SettingsStore(Records & records):
+        records_(records)
     { }
 
     /** @brief Initialize the settings store */
@@ -67,6 +77,28 @@ public:
      */
     void run(std::uint32_t current_time);
 
+    PendingOperation pendingOperation() const
+    {
+        switch (state_)
+        {
+        case State::READING_DESERIALIZE:
+            return PendingOperation::DESERIALIZE;
+        case State::READING_SET_DEFAULT:
+            return PendingOperation::SET_DEFAULT;
+        case State::WRITING_SERIALIZE:
+            return PendingOperation::SERIALIZE;
+        default:
+            return PendingOperation::NONE;
+        }
+    }
+
+    RecordId pendingOperationRecord() const { return current_record_id_; }
+
+    void finishPendingOperation(std::size_t length)
+    {
+        record_length_ = length;
+    }
+
 private:
     using RecordsFlags = BitArray<Records::MAX_RECORDS>;
 
@@ -75,19 +107,16 @@ private:
         RESET = 0u,
         UNINITIALIZED,
         READING,
+        READING_DESERIALIZE,
+        READING_SET_DEFAULT,
         IDLE,
         DIRTY,
         WRITING,
+        WRITING_SERIALIZE,
         FAILED,
     };
 
-    struct MainSettings
-    {
-        std::uint8_t animation_id = 0;
-    };
-
     Records & records_;
-    AnimationStorage & animation_storage_;
 
     RecordId current_record_id_ = 0;
     State state_ = State::RESET;
@@ -95,19 +124,7 @@ private:
     RecordsFlags dirty_flags_;
     RecordsFlags acknowledged_dirty_flags_;
     Timer timer_;
-
-    /**
-     * @brief Read the configuration from the current record
-     */
-    bool readCurrentRecord();
-
-    /**
-     * @brief Set the default configuration for the current record
-     */
-    bool setDefaultForCurrentRecord();
-
-    /** @brief Prepare and begin writing the current record */
-    std::size_t writeCurrentRecord();
+    std::size_t record_length_ = INVALID_RECORD_LENGTH;
 };
 
 #endif  // APP_SETTINGS_STORE_HPP_
