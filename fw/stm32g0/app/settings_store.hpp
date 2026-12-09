@@ -22,8 +22,8 @@ class SettingsStore
 public:
     using RecordId = Records::RecordId;
 
-    /** @brief The pending operation for the settings store */
-    enum class PendingOperation
+    /** @brief The operation for the settings store */
+    enum class Operation: std::uint8_t
     {
         NONE = 0,
         DESERIALIZE,
@@ -34,8 +34,6 @@ public:
     static constexpr std::uint32_t SETTINGS_UPDATE_DELAY_MS = 10000ul;
     static constexpr std::uint32_t RETRY_INTERVAL_MS = 10000ul;
     static constexpr std::uint32_t STORAGE_TIMEOUT_MS = 2000ul;
-
-    static constexpr std::size_t INVALID_RECORD_LENGTH = 0x80000000;
 
     static constexpr RecordId INVALID_RECORD_ID = Records::INVALID_RECORD_ID;
     static constexpr RecordId MAIN_SETTINGS_RECORD_ID = 0u;
@@ -77,21 +75,7 @@ public:
      */
     void run(std::uint32_t current_time);
 
-    PendingOperation pendingOperation() const
-    {
-        switch (state_)
-        {
-        case State::READING_DESERIALIZE:
-            return PendingOperation::DESERIALIZE;
-        case State::READING_SET_DEFAULT:
-            return PendingOperation::SET_DEFAULT;
-        case State::WRITING_SERIALIZE:
-            return PendingOperation::SERIALIZE;
-        default:
-            return PendingOperation::NONE;
-        }
-    }
-
+    Operation pendingOperation() const { return operation_; }
     RecordId pendingOperationRecord() const { return current_record_id_; }
 
     void finishPendingOperation(std::size_t length)
@@ -102,17 +86,16 @@ public:
 private:
     using RecordsFlags = BitArray<Records::MAX_RECORDS>;
 
+    static constexpr std::size_t INVALID_RECORD_LENGTH = 0x80000000ul;
+
     enum class State: std::uint8_t
     {
         RESET = 0u,
         UNINITIALIZED,
         READING,
-        READING_DESERIALIZE,
-        READING_SET_DEFAULT,
         IDLE,
         DIRTY,
         WRITING,
-        WRITING_SERIALIZE,
         FAILED,
     };
 
@@ -120,11 +103,18 @@ private:
 
     RecordId current_record_id_ = 0;
     State state_ = State::RESET;
+    Operation operation_ = Operation::NONE;
     bool new_change_ = false;
     RecordsFlags dirty_flags_;
     RecordsFlags acknowledged_dirty_flags_;
     Timer timer_;
-    std::size_t record_length_ = INVALID_RECORD_LENGTH;
+    std::size_t record_length_ = 0;
+
+    void requestOperation(Operation op)
+    {
+        operation_ = op;
+        record_length_ = INVALID_RECORD_LENGTH;
+    }
 };
 
 #endif  // APP_SETTINGS_STORE_HPP_

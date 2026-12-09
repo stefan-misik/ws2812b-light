@@ -208,7 +208,7 @@ void Lights::handleStatusLeds()
     }
 }
 
-std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, SettingsStore::RecordId record_id)
+std::size_t Lights::handleSettingsOperation(SettingsStore::Operation op, SettingsStore::RecordId record_id)
 {
     struct MainSettings
     {
@@ -217,10 +217,10 @@ std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, 
 
     switch (op)
     {
-    case SettingsStore::PendingOperation::NONE:
+    case SettingsStore::Operation::NONE:
         break;
 
-    case SettingsStore::PendingOperation::DESERIALIZE:
+    case SettingsStore::Operation::DESERIALIZE:
         {
             const auto data = records_.getRecordData();
             if (SettingsStore::MAIN_SETTINGS_RECORD_ID == record_id)
@@ -250,7 +250,7 @@ std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, 
         }
         break;
 
-    case SettingsStore::PendingOperation::SET_DEFAULT:
+    case SettingsStore::Operation::SET_DEFAULT:
         if (SettingsStore::MAIN_SETTINGS_RECORD_ID == record_id)
         {
             const MainSettings defaults;
@@ -270,7 +270,7 @@ std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, 
         }
         break;
 
-    case SettingsStore::PendingOperation::SERIALIZE:
+    case SettingsStore::Operation::SERIALIZE:
             {
             auto buffer = records_.writeRecordBuffer();
 

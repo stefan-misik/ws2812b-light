@@ -104,17 +104,38 @@ void SettingsStore::run(std::uint32_t current_time)
             break;
 
         case State::READING:
+            // Wait until the pending operation is finished
+            if (Operation::NONE != operation_ && INVALID_RECORD_LENGTH == record_length_)
+                break;
+
             if (INVALID_RECORD_ID != current_record_id_)
             {
-                if (current_record_id_ == records_.getCurrentRecordId())
+                if (Operation::NONE == operation_)
                 {
-                    // Prompt user to deserialize the data
-                    next_state.yieldTo(State::READING_DESERIALIZE);
+                    // Request operation
+                    if (current_record_id_ == records_.getCurrentRecordId())
+                        requestOperation(Operation::DESERIALIZE);
+                    else
+                        requestOperation(Operation::SET_DEFAULT);
+                    break;
                 }
                 else
                 {
-                    // Record somehow failed to load, this is defensive step, prompt user to read the defaults
-                    next_state.yieldTo(State::READING_SET_DEFAULT);
+                    // Handle results
+                    if (Operation::DESERIALIZE == operation_)
+                    {
+                        if (0ul == record_length_)
+                        {
+                            logger().log<Logger::Level::ERROR, MODULE "Failed to read R# %u">(current_record_id_);
+                            requestOperation(Operation::SET_DEFAULT);
+                            break;
+                        }
+                        else
+                            logger().log<Logger::Level::TRACE, MODULE "Loaded R# %u">(current_record_id_);
+                    }
+                    else if (Operation::SET_DEFAULT == operation_)
+                        logger().log<Logger::Level::TRACE, MODULE "Set defaults for R# %u">(current_record_id_);
+                    operation_ = Operation::NONE;
                 }
             }
             current_record_id_ = nextRecordId(current_record_id_);
@@ -131,8 +152,8 @@ void SettingsStore::run(std::uint32_t current_time)
             {
                 if (Records::INVALID_PAGE_ID == records_.getRecordPage(current_record_id_))
                 {
-                    // No page with given record ID exists, prompt user to read the defaults
-                    next_state.yieldTo(State::READING_SET_DEFAULT);
+                    requestOperation(Operation::SET_DEFAULT);
+                    break;
                 }
                 else
                 {
@@ -145,31 +166,6 @@ void SettingsStore::run(std::uint32_t current_time)
                     else
                         next_state.yieldTo(State::READING);
                 }
-            }
-            break;
-
-        case State::READING_DESERIALIZE:
-            if (INVALID_RECORD_LENGTH != record_length_)
-            {
-                if (0 != record_length_)
-                {
-                    logger().log<Logger::Level::TRACE, MODULE "Loaded R# %u">(current_record_id_);
-                    next_state.continueTo(State::READING);
-                }
-                else
-                {
-                    logger().log<Logger::Level::WARNING, MODULE "Failed to load R# %u">(current_record_id_);
-                    // Failed to read the record, prompt user to read the defaults
-                    next_state.yieldTo(State::READING_SET_DEFAULT);
-                }
-            }
-            break;
-
-        case State::READING_SET_DEFAULT:
-            if (INVALID_RECORD_LENGTH != record_length_)
-            {
-                logger().log<Logger::Level::TRACE, MODULE "Loaded defaults for R# %u">(current_record_id_);
-                next_state.continueTo(State::READING);
             }
             break;
 
@@ -200,6 +196,10 @@ void SettingsStore::run(std::uint32_t current_time)
             break;
 
         case State::WRITING:
+            // Wait until the pending operation is finished
+            if (Operation::NONE != operation_ && INVALID_RECORD_LENGTH == record_length_)
+                break;
+
             {
                 RecordId next_record_id = current_record_id_;
                 do
@@ -218,22 +218,15 @@ void SettingsStore::run(std::uint32_t current_time)
             }
             else
             {
-                // Prompt user to serialize the data
-                next_state.yieldTo(State::WRITING_SERIALIZE);
-            }
-            break;
-
-        case State::WRITING_SERIALIZE:
-            if (INVALID_RECORD_LENGTH != record_length_)
-            {
-                if (0 == record_length_)
+                const std::size_t length = writeCurrentRecord();
+                if (0u == length)
                 {
                     logger().log<Logger::Level::ERROR, MODULE "Failed to prepare R# %u">(current_record_id_);
                     next_state.yieldTo(State::FAILED);
                 }
                 else
                 {
-                    const bool started = records_.beginWrite(current_record_id_, record_length_);
+                    const bool started = records_.beginWrite(current_record_id_, length);
                     if (started)
                     {
                         logger().log<Logger::Level::TRACE, MODULE "Saving R# %u">(current_record_id_);
@@ -267,16 +260,15 @@ void SettingsStore::run(std::uint32_t current_time)
             default:
                 break;
             case State::UNINITIALIZED:
-            case State::READING:
             case State::DIRTY:
-            case State::WRITING:
             case State::FAILED:
                 timer_.start(current_time);
                 break;
 
-            case State::READING_DESERIALIZE:
-            case State::READING_SET_DEFAULT:
-            case State::WRITING_SERIALIZE:
+            case State::READING:
+            case State::WRITING:
+                timer_.start(current_time);
+                operation_ = Operation::NONE;
                 record_length_ = INVALID_RECORD_LENGTH;
                 break;
             }
