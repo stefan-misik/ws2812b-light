@@ -441,8 +441,10 @@ void LedController::maybeHandleDmaInterrupt()
     priv.data.readInto(half, &priv.dma_buffer);
 }
 
-void LedController::configure(LedOrder order, std::uint32_t intensity)
+void LedController::configure(LedOrder order, std::uint8_t intensity_val)
 {
+    // 0 = min, 255 = max, so add 1 to make it 1-256
+    const std::uint32_t intensity = static_cast<std::uint32_t>(intensity_val) + 1ul;
 #ifdef LED_MATRIX
     using WireOrder = MatrixLedCorrection::WireOrder;
     WireOrder wire_order;
@@ -472,6 +474,9 @@ void LedController::configure(LedOrder order, std::uint32_t intensity)
         return;
     }
 #endif  // LED_MATRIX
+
+    config_.order = order;
+    config_.intensity = intensity_val;
 }
 
 }  // namespace driver
