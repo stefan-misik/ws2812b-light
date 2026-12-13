@@ -54,6 +54,9 @@ SRC  =  \
         $(addprefix records/,  \
             crc.cpp  \
         )  \
+        $(addprefix lights/,  \
+            led_intensity.cpp  \
+        )  \
         records.cpp  \
         settings_store.cpp  \
         music.cpp  \

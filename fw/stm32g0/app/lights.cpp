@@ -7,6 +7,7 @@
 #include "app/input/ir_remote.hpp"
 #include "app/animation/rainbow.hpp"
 #include "app/settings/animation_record.hpp"
+#include "app/lights/led_intensity.hpp"
 
 
 namespace
@@ -185,6 +186,27 @@ bool Lights::handleInputEvent(const Input::EventParam & e)
         modifier_.next();
         settings_store_.markMainSettingsDirty();
         return true;
+
+    case Input::KeyId::KEY_1:
+        {
+            const auto order_id = static_cast<std::uint8_t>(io_.ledController().order());
+            const auto new_order_id =
+                setCyclicParameter<std::uint8_t, driver::LedController::LED_ORDER_COUNT - 1>(
+                    order_id, 1, Animation::ChangeType::RELATIVE);
+            io_.ledController().configure(static_cast<driver::LedController::LedOrder>(new_order_id),
+                io_.ledController().intensity());
+            settings_store_.markMainSettingsDirty();
+        }
+        return true;
+
+    case Input::KeyId::KEY_2:
+        {
+            const auto intensity = io_.ledController().intensity();
+            io_.ledController().configure(io_.ledController().order(), cycleLedIntensity(intensity));
+            settings_store_.markMainSettingsDirty();
+        }
+        return true;
+
     default:
         return false;
     }
@@ -221,11 +243,12 @@ std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, 
         std::uint8_t modifier_id = 0;
         std::uint8_t reserved_0_[2] = {0};
 
-        std::uint8_t color_order = 0;
+        std::uint8_t color_order = static_cast<std::uint8_t>(driver::LedController::LedOrder::ORDER_RGB);
         std::uint8_t reserved_1_[1] = {0};
-        std::uint16_t intensity = driver::LedController::DEFAULT_INTENSITY;
+        std::uint8_t intensity = driver::LedController::DEFAULT_INTENSITY;
+        std::uint8_t reserved_2_[1] = {0};
 
-        std::uint8_t reserved_2_[16] = {0};
+        std::uint8_t reserved_3_[16] = {0};
     };
 
     switch (op)
@@ -251,6 +274,9 @@ std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, 
                 if (!modifier_.setId(settings.modifier_id))
                     modifier_.setId(0u);
 
+                io_.ledController().configure(static_cast<driver::LedController::LedOrder>(settings.color_order),
+                    settings.intensity);
+
                 return sizeof(MainSettings);
             }
             else if (record_id >= SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID &&
@@ -275,6 +301,10 @@ std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, 
             animation_.change(defaults.animation_id);
             if (!modifier_.setId(defaults.modifier_id))
                 modifier_.setId(0u);
+
+            io_.ledController().configure(static_cast<driver::LedController::LedOrder>(defaults.color_order),
+                defaults.intensity);
+
             return sizeof(defaults);
         }
         else if (record_id >= SettingsStore::FIRST_ANIMATION_SETTINGS_RECORD_ID &&
@@ -301,6 +331,8 @@ std::size_t Lights::handleSettingsOperation(SettingsStore::PendingOperation op, 
                     return 0ul;
                 settings.animation_id = static_cast<std::uint8_t>(animation_.slotId());
                 settings.modifier_id = modifier_.getId();
+                settings.color_order = static_cast<std::uint8_t>(io_.ledController().order());
+                settings.intensity = io_.ledController().intensity();
                 std::memcpy(buffer.data(), &settings, sizeof(settings));
                 return sizeof(settings);
             }
