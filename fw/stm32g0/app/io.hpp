@@ -24,6 +24,7 @@
 class Io
 {
 public:
+    bool initializeCpuUsage();
     bool initialize();
 
     driver::StatusLeds & statusLeds() { return status_leds_; }

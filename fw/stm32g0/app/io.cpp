@@ -2,6 +2,11 @@
 
 
 
+bool Io::initializeCpuUsage()
+{
+    return cpu_usage_.initialize(driver::TimerId::TIM_6);
+}
+
 bool Io::initialize()
 {
     status_leds_.initialize();

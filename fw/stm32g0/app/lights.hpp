@@ -28,6 +28,19 @@ public:
     Lights();
 
     /**
+     * @brief Initialize the CPU usage measurement
+     *
+     * @warning CPU Usage needs to be initialized before all other drivers that
+     *          may use interrupts, otherwise undefined behavior may occur.
+     *
+     * @return Success
+     */
+    bool initializeCpuUsage()
+    {
+        return io_.initializeCpuUsage();
+    }
+
+    /**
      * @brief Initialize the application
      *
      * @return Success

@@ -1,10 +1,11 @@
 #include "driver/cpu_usage.hpp"
 
 #include <limits>
-#include <algorithm>
 
 #include "stm32g0xx_ll_tim.h"
 #include "stm32g0xx_ll_system.h"
+
+#include "driver/tools/irq.hpp"
 
 
 namespace driver
@@ -33,6 +34,24 @@ void freezeTimerInCpuStop(TimerId tim_id)
 #else
     (void) tim_id;
 #endif  // DEBUG
+}
+
+inline void updateStats(CpuUsage::Stats & stats, std::uint16_t elapsed, bool clear)
+{
+    if (clear)
+    {
+        stats.max = elapsed;
+        stats.min = elapsed;
+    }
+    else
+    {
+        if (elapsed < stats.min)
+            stats.min = elapsed;
+        if (elapsed > stats.max)
+            stats.max = elapsed;
+    }
+
+    stats.last = elapsed;
 }
 
 
@@ -66,7 +85,7 @@ bool CpuUsage::initialize(TimerId tim_id)
 
     tim_init.Prescaler = 64 - 1;  // Divide clock (64 MHz) by 64
     tim_init.CounterMode = LL_TIM_COUNTERMODE_UP;
-    tim_init.Autoreload = 0xFFFFFFFF;
+    tim_init.Autoreload = std::numeric_limits<TimerType>::max();
     tim_init.ClockDivision = LL_TIM_CLOCKDIVISION_DIV1;
     if (SUCCESS != ::LL_TIM_Init(priv.tim, &tim_init))
         return false;
@@ -85,6 +104,7 @@ bool CpuUsage::initialize(TimerId tim_id)
     stats_.min = std::numeric_limits<TimerType>::max();
     stats_.max = 0;
     stats_.last = 0;
+    irq_stats_ = stats_;
 
     return true;
 }
@@ -96,23 +116,33 @@ void CpuUsage::startPeriod()
 
 void CpuUsage::endPeriod()
 {
-    const TimerType elapsed = ::LL_TIM_GetCounter(p_->tim) - previous_start_;
-
-    if (clear_stats_)
+    TimerType elapsed;
+    TimerType irq_elapsed;
     {
-        stats_.max = elapsed;
-        stats_.min = elapsed;
-        clear_stats_ = false;
-    }
-    else
-    {
-        if (elapsed < stats_.min)
-            stats_.min = elapsed;
-        if (elapsed > stats_.max)
-            stats_.max = elapsed;
+        const IrqGuard guard;
+        elapsed = ::LL_TIM_GetCounter(p_->tim) - previous_start_;
+        irq_elapsed = irq_time_.takeTicks();
     }
 
-    stats_.last = elapsed;
+    updateStats(stats_, elapsed, clear_stats_);
+    // The first sample covers startup rather than a complete period.
+    if (irq_period_started_)
+        updateStats(irq_stats_, irq_elapsed, clear_stats_);
+    irq_period_started_ = true;
+    clear_stats_ = false;
+}
+
+CpuUsage::InterruptScope::InterruptScope(CpuUsage & usage):
+    usage_(&usage)
+{
+    const IrqGuard guard;
+    usage.irq_time_.enter(::LL_TIM_GetCounter(usage.p_->tim));
+}
+
+CpuUsage::InterruptScope::~InterruptScope()
+{
+    const IrqGuard guard;
+    usage_->irq_time_.leave(::LL_TIM_GetCounter(usage_->p_->tim));
 }
 
 }  // namespace driver
