@@ -58,10 +58,13 @@ namespace songs
 
 #include "songs/silent_night.inc"
 #include "songs/jingle_bells.inc"
+#include "songs/deck_the_halls.inc"
+#include "songs/joy_to_the_world.inc"
+#include "songs/hark_the_herald_angels_sing.inc"
 
 }  // namespace songs
 
-static const uint8_t SONG_COUNT = 3;
+static const uint8_t SONG_COUNT = 6;
 const uint8_t * getSongById(uint8_t id)
 {
     switch (id)
@@ -70,6 +73,9 @@ const uint8_t * getSongById(uint8_t id)
     case 0: return nullptr;
     case 1: return songs::SILENT_NIGHT;
     case 2: return songs::JINGLE_BELLS;
+    case 3: return songs::DECK_THE_HALLS;
+    case 4: return songs::JOY_TO_THE_WORLD;
+    case 5: return songs::HARK_THE_HERALD_ANGELS_SING;
     }
 }
 
