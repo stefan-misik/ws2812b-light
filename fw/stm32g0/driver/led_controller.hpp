@@ -31,6 +31,9 @@ public:
     {
         ORDER_RGB = 0,
         ORDER_GRB,
+        ORDER_BGR,
+
+        ORDER_COUNT_,
     };
 
     LedController();

@@ -437,6 +437,12 @@ void LedController::configure(LedOrder order, std::uint32_t intensity)
     case LedOrder::ORDER_GRB:
         correction_.create<CommonLedCorrection<DimmingLedWriter<ComponentWriterGRB>>>(intensity);
         break;
+    case LedOrder::ORDER_BGR:
+        correction_.create<CommonLedCorrection<DimmingLedWriter<ComponentWriterBGR>>>(intensity);
+        break;
+
+    default:
+        return;
     }
 }
 

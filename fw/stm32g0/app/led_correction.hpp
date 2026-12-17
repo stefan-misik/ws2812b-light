@@ -63,6 +63,7 @@ struct StandardComponentWriter
 
 using ComponentWriterRGB = StandardComponentWriter<0, 1, 2>;
 using ComponentWriterGRB = StandardComponentWriter<1, 0, 2>;
+using ComponentWriterBGR = StandardComponentWriter<2, 1, 0>;
 
 
 template <typename T>
