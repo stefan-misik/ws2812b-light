@@ -33,6 +33,11 @@ public:
         __ISB();
     }
 
+    IrqGuard(const IrqGuard &) = delete;
+    IrqGuard(IrqGuard &&) = delete;
+    IrqGuard & operator=(const IrqGuard &) = delete;
+    IrqGuard & operator=(IrqGuard &&) = delete;
+
 private:
     const std::uint32_t primask_;
 
@@ -44,7 +49,6 @@ private:
         return primask;
     }
 };
-
 
 
 }  // namespace driver
