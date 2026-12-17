@@ -5,6 +5,7 @@
 #ifndef APP_LED_CORRECTION_HPP_
 #define APP_LED_CORRECTION_HPP_
 
+#include <cstddef>
 #include <cstdint>
 
 #include <utility>
@@ -159,6 +160,61 @@ public:
 
 private:
     LedWriterType writer_;
+};
+
+
+/**
+ * @brief Transform 8-bit RGB values directly into wire bytes using a 3-by-3 matrix.
+ */
+class MatrixLedCorrection final:
+        public LedCorrection
+{
+public:
+    static constexpr std::size_t LED_LENGTH = 3;
+    static constexpr unsigned FRACTION_BITS = 12;
+    static constexpr std::int16_t UNITY = 1 << FRACTION_BITS;
+
+    template <typename T, std::size_t N>
+    using Row = T[N];
+
+    struct Matrix
+    {
+        using Row = MatrixLedCorrection::Row<std::int16_t, LED_LENGTH>;
+        /** Signed fixed-point coefficients with 12 fractional bits. Columns are input R, G, B. */
+        Row rows[LED_LENGTH];
+    };
+
+    enum class WireOrder { RGB, GRB, BGR };
+
+    /** @param matrix Prepared matrix whose rows are output byte positions, in wire order. */
+    explicit MatrixLedCorrection(const Matrix & matrix):
+        matrix_(matrix)
+    { }
+
+    /**
+     * @brief Fold an RGB-to-RGB matrix, brightness and wire order into one matrix.
+     *
+     * @param rgb_matrix Base matrix with logical RGB rows and columns.
+     * @param order Wire order of the output rows.
+     * @param intensity Gain numerator, where 0 is off and 256 (or greater) is unity gain.
+     *
+     * Each coefficient is multiplied by the gain and truncated toward zero to the fixed-point
+     * resolution. Clipping is applied only to the final pixel values, after the dot products.
+     */
+    static Matrix prepareMatrixCoefficients(const Matrix & rgb_matrix, WireOrder order, std::uint16_t intensity);
+
+    /**
+     * @copydoc LedCorrection::correct()
+     *
+     * Only whole pixels are written. Results are truncated and clamped to [0, 255].
+     * Input and output must not overlap. Null pointers are allowed if no pixel is processed.
+     */
+    std::size_t correct(
+            const LedState * leds, std::size_t count,
+            std::uint8_t * buffer, std::size_t capacity) const final;
+
+private:
+    Matrix matrix_;
 };
 
 

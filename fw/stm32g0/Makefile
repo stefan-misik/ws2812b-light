@@ -96,6 +96,12 @@ CFLAGS += $(COMMON_FLAGS)
 # Linker specific
 LDFLAGS += -Wl,--gc-sections -Wl,-Map=$(BUILDDIR)/$(PROJ).map -Wl,--cref
 
+# Application modifications
+ifeq ($(strip $(LED_MATRIX)),yes)
+# Use matrix LED correction
+DEFINE += LED_MATRIX
+endif
+
 # Vendor CMSIS
 VENDOR_STM = vendor/STM32CubeG0
 VENDOR_STM_CMSIS = $(VENDOR_STM)/Drivers/CMSIS

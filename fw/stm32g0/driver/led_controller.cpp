@@ -15,6 +15,15 @@ namespace driver
 namespace
 {
 
+#ifdef LED_MATRIX
+// Logical RGB-to-RGB calibration at full brightness, before mapping to the wire order.
+constexpr MatrixLedCorrection::Matrix LED_CALIBRATION = {{
+    { MatrixLedCorrection::UNITY, 0, 0 },
+    { 0, MatrixLedCorrection::UNITY, 0 },
+    { 0, 0, MatrixLedCorrection::UNITY },
+}};
+#endif  // LED_MATRIX
+
 // T1H = 0.8 us, (0.8us / 1.25us) * (80 - 1) ~= 51
 const std::uint8_t ONE_BIT_LENGTH = 51;
 // T1H = 0.4 us, (0.4us / 1.25us) * (80 - 1) ~= 25
@@ -338,7 +347,12 @@ struct LedController::Private
 };
 
 LedController::LedController():
+#ifdef LED_MATRIX
+    correction_(TypeTag<MatrixLedCorrection>{}, MatrixLedCorrection::prepareMatrixCoefficients(
+            LED_CALIBRATION, MatrixLedCorrection::WireOrder::RGB, DEFAULT_INTENSITY))
+#else
     correction_(TypeTag<CommonLedCorrection<DimmingLedWriter<ComponentWriterRGB>>>{}, DEFAULT_INTENSITY)
+#endif  // LED_MATRIX
 {
 }
 
@@ -429,6 +443,19 @@ void LedController::maybeHandleDmaInterrupt()
 
 void LedController::configure(LedOrder order, std::uint32_t intensity)
 {
+#ifdef LED_MATRIX
+    using WireOrder = MatrixLedCorrection::WireOrder;
+    WireOrder wire_order;
+    switch (order)
+    {
+    case LedOrder::ORDER_RGB: wire_order = WireOrder::RGB; break;
+    case LedOrder::ORDER_GRB: wire_order = WireOrder::GRB; break;
+    case LedOrder::ORDER_BGR: wire_order = WireOrder::BGR; break;
+    default: return;
+    }
+    const auto matrix = MatrixLedCorrection::prepareMatrixCoefficients(LED_CALIBRATION, wire_order, intensity);
+    correction_.create<MatrixLedCorrection>(matrix);
+#else  // LED_MATRIX
     switch (order)
     {
     case LedOrder::ORDER_RGB:
@@ -444,6 +471,7 @@ void LedController::configure(LedOrder order, std::uint32_t intensity)
     default:
         return;
     }
+#endif  // LED_MATRIX
 }
 
 }  // namespace driver
