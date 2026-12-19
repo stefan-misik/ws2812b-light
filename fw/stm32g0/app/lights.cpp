@@ -8,10 +8,17 @@
 #include "app/animation/rainbow.hpp"
 #include "app/settings/animation_record.hpp"
 #include "app/lights/led_intensity.hpp"
+#include "app/lights/status_leds.hpp"
 
 
 namespace
 {
+
+enum
+{
+    SOURCE_ID_KEYPAD = 0,
+    SOURCE_ID_IR_REMOTE = 1,
+};
 
 inline std::size_t changeAnimation(std::size_t current, int dir)
 {
@@ -47,8 +54,8 @@ bool Lights::initialize()
 
     // Keypad and IR Receiver are now managed by Input and their respective
     // Input Sources, no need to manage them further here
-    input_.createSource<KeypadSource>(0, &io_.keypad());
-    input_.createSource<IrRemoteSource>(1, &io_.irReceiver());
+    input_.createSource<KeypadSource>(SOURCE_ID_KEYPAD, &io_.keypad());
+    input_.createSource<IrRemoteSource>(SOURCE_ID_IR_REMOTE, &io_.irReceiver());
 
     records_.reinitialize();
     settings_store_.initialize();
@@ -101,6 +108,11 @@ void Lights::runBackgroundTasks(std::uint32_t current_time)
             settings_store_.finishPendingOperation(length);
         }
     }
+
+    {
+        const auto & eeprom = io_.eeprom();
+        lights::storageLedUpdate(&status_leds_, eeprom.isReadPending(), eeprom.isWritePending());
+    }
 }
 
 void Lights::handleEvents()
@@ -148,6 +160,8 @@ bool Lights::handleInputEvent(const Input::EventParam & e)
 {
     if (0 == (e.flags & Input::KeyState::PRESS))
         return false;
+    if (SOURCE_ID_IR_REMOTE == e.source_id)
+        lights::playIrReceiverLed(&status_leds_);
     switch (e.key)
     {
     case Input::KeyId::KEY_RIGHT:

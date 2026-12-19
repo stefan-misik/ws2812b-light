@@ -143,6 +143,9 @@ public:
      */
     void createRequest(I2cBus * bus, std::uint32_t current_time);
 
+    bool isReadPending() const { return State::READ_PENDING == state_; }
+    bool isWritePending() const { return State::WRITE_PENDING == state_; }
+
 private:
     enum class State: std::uint8_t
     {

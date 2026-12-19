@@ -54,6 +54,18 @@ public:
     }
 
     /**
+     * @brief Returns whether a one-shot pattern is active for the given LED
+     *
+     * @param led LedId of the LED to check
+     *
+     * @return One-shot pattern is active
+     */
+    bool isOneShotActive(LedId led) const
+    {
+        return 0u != led_state_[static_cast<std::size_t>(led)].one_shot_pos;
+    }
+
+    /**
      * @brief Updates the LED states based on the current animation step
      *
      * @return The LED states have changed
