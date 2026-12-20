@@ -1,0 +1,90 @@
+name: Firmware CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Host tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Catch2
+        run: |
+          git clone --depth 1 --branch v3.8.1 https://github.com/catchorg/Catch2.git "$RUNNER_TEMP/Catch2"
+          cmake -S "$RUNNER_TEMP/Catch2" -B "$RUNNER_TEMP/catch2-build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/catch2-install" \
+            -DCATCH_BUILD_TESTING=OFF
+          cmake --build "$RUNNER_TEMP/catch2-build" --parallel 2
+          cmake --install "$RUNNER_TEMP/catch2-build"
+      - name: Build tests
+        working-directory: fw/tests
+        env:
+          CPLUS_INCLUDE_PATH: ${{ runner.temp }}/catch2-install/include
+          LIBRARY_PATH: ${{ runner.temp }}/catch2-install/lib
+        run: make -j8 -O
+      - name: Run tests
+        working-directory: fw/tests
+        run: ./_build/tests.exe
+
+  stm32g0:
+    name: STM32G070 (${{ matrix.configuration.name }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration:
+          - name: release
+            debug: 'no'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install ARM toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+      - name: Download STM32CubeG0
+        working-directory: fw/stm32g0/vendor
+        run: sh download.sh
+      - name: Build firmware
+        working-directory: fw/stm32g0
+        run: make -j8 -O DBG=${{ matrix.configuration.debug }}
+      - name: Upload firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: stm32g0-${{ matrix.configuration.name }}
+          path: |
+            fw/stm32g0/_build/${{ matrix.configuration.name }}/ws2812b-light.hex
+          if-no-files-found: error
+
+  attiny85:
+    name: ATtiny85
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install AVR toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-avr avr-libc
+      - name: Build firmware
+        working-directory: fw/att85
+        run: make -j8 -O
+      - name: Upload firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: attiny85
+          path: |
+            fw/att85/_build/ws2812b-light.hex
+          if-no-files-found: error
