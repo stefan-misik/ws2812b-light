@@ -7,7 +7,8 @@
             "name": "Launch",
             "program": "${workspaceFolder}/_build/tests.exe",
             "args": [],
-            "cwd": "${workspaceFolder}"
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "Build Unit Tests"
         }
     ]
 }

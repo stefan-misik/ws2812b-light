@@ -20,6 +20,7 @@ Run commands from the indicated directory; there is no root build. Use the exist
 
 - Firmware builds generate song includes using Python. Edit `.tune` inputs or `fw/shared/songs/compose.py`, not generated `.inc` files.
 - For logic changes, add/update Catch2 cases under `fw/tests/app/` and register new sources in its Makefile. Building tests does not execute them.
+- Run host tests from VSCodium's Testing view or the agent's test-running tool when test discovery is available. The Catch2 adapter runs the `Build Unit Tests` task before tests; otherwise, use the commands above.
 - Build affected targets; changes to shared code may affect both firmware targets and the host tools. Report validation that could not run because of missing toolchains or hardware.
 - Do not flash devices, program fuses, or start hardware debug sessions unless explicitly requested.
 - After removing source files, run the affected project's Clean task before its next Build task to remove stale dependency files (`*.d`).

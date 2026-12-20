@@ -21,11 +21,11 @@
             "detail": "Compiles project in Debug mode and generates compile_commands.json",
             "type": "shell",
             "dependsOn": [
-                "Clean Project"
+                "Clean Unit Tests"
             ],
-            "command": "bear --output ${workspaceFolder}/../compile_commands.json -- make -j8 -O",
+            "command": "bear --output ${workspaceFolder}/../../compile_commands.json -- make -j8 -O",
             "windows": {
-                "command": "make -j8 -O | compiledb --full-path -v -f -o '${workspaceFolder}/../compile_commands.json'"
+                "command": "make -j8 -O | compiledb --full-path -v -f -o '${workspaceFolder}/../../compile_commands.json'"
             },
             "group": {
                 "kind": "none",

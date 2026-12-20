@@ -2,24 +2,24 @@
     "testMate.cpp.test.advancedExecutables": [
         {
             "pattern": "_build/tests.exe",
+            "cwd": "${workspaceFolder}",
             "runTask": {
                 "before": [
                     "Build Unit Tests"
                 ]
             },
             "dependsOn": [
-                "test.cpp"
+                "**/*.{c,cpp,h,hpp}",
+                "Makefile"
             ]
         }
     ],
     "testMate.cpp.debug.configTemplate": {
         "type": "lldb",
-        "NIMode": "lldb",
         "program": "${exec}",
         "args": "${argsArray}",
         "cwd": "${cwd}",
         "env": "${envObj}",
-        "environment": "${envObjArray}",
-        "sourceFileMap": "${sourceFileMapObj}",
+        "sourceFileMap": "${sourceFileMapObj}"
     }
 }

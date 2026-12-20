@@ -32,7 +32,9 @@
 			"ZixuanWang.linkerscript",
 			"jeff-hykin.better-cpp-syntax",
 			"cschlosser.doxdocgen",
-			"marus25.cortex-debug"
+			"marus25.cortex-debug",
+			"matepek.vscode-catch2-test-adapter",
+			"vadimcn.vscode-lldb"
 		]
 	},
 	//
