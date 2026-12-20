@@ -11,6 +11,7 @@ songs.
 - Control using board buttons or an IR remote, with supported remote mappings defined
   in the firmware.
 - Buzzer playback of Christmas songs
+- Persistent settings using an external I²C EEPROM on the STM32 board.
 - KiCad hardware designs, FreeCAD enclosure files, and desktop preview tools.
 
 ## Hardware
