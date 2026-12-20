@@ -2,7 +2,7 @@ PROJ = tests
 
 # Sources
 SRC =  \
-    test.cpp
+    app/event_queue_test.cpp
 
 BUILDDIR = _build
 OPTFLAGS = -Og
